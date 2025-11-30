@@ -1,0 +1,46 @@
+name: Deploy to VPS
+
+on:
+  push:
+    branches:
+      - main  # Срабатывать при пуше в main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Copy files to server via SCP
+        uses: appleboy/scp-action@master
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          source: "." # Копируем все файлы из репо
+          target: ${{ secrets.WORK_DIR }}
+          rm: true # (ОПЦИОНАЛЬНО) Удалить старые файлы перед копированием. Осторожно, если там есть .env или база данных!
+          
+          # ВАЖНО: Если у вас в папке проекта на сервере лежит .env или папка bd,
+          # которые НЕ в гите, то 'rm: true' их удалит!
+          # Если вы храните .env на сервере руками, лучше убрать строку 'rm: true'.
+
+      - name: Execute remote commands via SSH
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            cd ${{ secrets.WORK_DIR }}
+            # Если нужно создать .env из секретов, можно добавить:
+            # echo "DATABASE_URL=${{ secrets.DATABASE_URL }}" > .env
+            
+            # Пересобираем и перезапускаем контейнеры
+            docker compose down
+            docker compose up -d --build
+            
+            # Чистим старые образы, чтобы место не кончилось
+            docker image prune -f

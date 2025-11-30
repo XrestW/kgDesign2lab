@@ -1,0 +1,81 @@
+
+
+services:
+  # 1. Ваш сервис (Chef)
+  chef-service:
+    build:
+      # Теперь указываем путь к папке fastapi-ai-chef-main (где новый Dockerfile)
+      context: ./fastapi-ai-chef-main
+    container_name: chef-service
+    ports:
+      - "8000:8000"
+    depends_on:
+      - rabbitmq
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - AI_SERVICE_URL=http://ai-service:8001
+    # Volumes для public больше НЕ НУЖНЫ, так как мы скопировали их внутрь
+    restart: always
+
+
+  # 2. Сервис Алиевой (AI Engineer)
+  ai-service:
+    build:
+      # Укажите ПУТЬ до корня проекта Алиевой (где ее Dockerfile)
+      context: ./bachelor-2025-team-deep-logic-lab3-AiEngineer-prototype
+    container_name: ai-service
+    ports:
+      - "8001:8001"
+    depends_on:
+      - rabbitmq
+      - ollama
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      # Адрес Ollama внутри сети докера
+      - OLLAMA_HOST=http://ollama:11434
+    restart: always
+
+  # 3. RabbitMQ (Брокер сообщений)
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"   # Основной порт
+      - "15672:15672" # Админка (логин/пароль: guest/guest)
+    restart: always
+
+  # 4. Ollama (Нейросеть)
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    # ВОТ ЭТА МАГИЯ:
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        # Запускаем сервер в фоне
+        /bin/ollama serve &
+        pid=$!
+        
+        # Ждем пока сервер проснется
+        echo "Waiting for Ollama server..."
+        while [ "$(ollama list | grep 'NAME')" == "" ]; do
+          sleep 1
+        done
+        
+        # Скачиваем модель (если её нет, ollama сама решит качать или нет, но pull всегда безопасен)
+        echo "Pulling model qwen2.5vl:3b..."
+        ollama pull qwen2.5vl:3b
+        
+        echo "Model ready!"
+        
+        # Ждем завершения процесса сервера (чтобы контейнер не закрылся)
+        wait $pid
+    restart: always
+
+
+volumes:
+  ollama_data:

@@ -1,0 +1,16 @@
+{
+  "status": "done",
+  "ingredients": {
+    "ingredients": [
+      {
+        "name": "молоко"
+      },
+      {
+        "name": "сыр"
+      },
+      {
+        "name": "яйца"
+      }
+    ]
+  }
+}
